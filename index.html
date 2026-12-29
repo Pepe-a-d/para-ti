@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0d0c0b" />
   <meta name="format-detection" content="telephone=no" />
-  <title>La Pantera · Filipenses</title>
+  <title>Para ti</title>
 
   <style>
     :root {
@@ -242,31 +242,132 @@
       );
     }
 
-    /* Permiso de movimiento (solo iPhone y iPad) */
-    .motion-btn {
-      position: absolute;
-      left: 50%;
-      bottom: 8px;
-      z-index: 5;
-      transform: translateX(-50%);
-      min-height: 44px;
-      width: max-content;
-      max-width: 92%;
-      padding: 10px 22px;
-      border: 1px solid #8f8a81;
-      border-radius: 22px;
-      background: #1b1917;
-      color: #f1efe9;
-      font: 500 15px/1.3 var(--font-sans);
-      cursor: pointer;
+    /* ---------- Apertura del regalo ---------- */
+    .waiting .ticket-3d,
+    .waiting .shadow-ambient,
+    .waiting .shadow-contact {
+      visibility: hidden;
     }
 
-    .motion-btn[hidden] {
+    .intro {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 26px;
+      padding: 24px;
+      text-align: center;
+      color: #f1efe9;
+      font-family: var(--font-sans);
+      cursor: default;
+      transition: opacity 0.8s ease;
+    }
+
+    .intro.leaving {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .intro[hidden],
+    .intro [hidden] {
       display: none;
     }
 
-    .motion-btn:active {
-      background: #35312d;
+    .intro h1 {
+      margin: 0;
+      font: 400 clamp(30px, 5vmax, 46px)/1.15 var(--font-serif);
+      text-wrap: balance;
+      animation: intro-in 1.6s 0.3s ease both;
+    }
+
+    .intro p {
+      margin: 0;
+      max-width: 34ch;
+      font-size: 16px;
+      line-height: 1.45;
+      color: #b9b3a8;
+    }
+
+    .intro-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      animation: intro-in 1.2s 1.7s ease both;
+    }
+
+    .intro button {
+      min-height: 48px;
+      padding: 12px 28px;
+      border: 1px solid #f1efe9;
+      border-radius: 24px;
+      background: #f1efe9;
+      color: #1b1917;
+      font: 500 16px/1.2 var(--font-sans);
+      cursor: pointer;
+    }
+
+    .intro button.quiet {
+      border-color: #6f6a62;
+      background: transparent;
+      color: #f1efe9;
+    }
+
+    .intro button:active {
+      opacity: 0.75;
+    }
+
+    .intro button:focus-visible {
+      outline: 2px solid #f1efe9;
+      outline-offset: 3px;
+    }
+
+    .turn-hint {
+      display: none;
+    }
+
+    @keyframes intro-in {
+      from { opacity: 0; }
+    }
+
+    /* Oscuridad con un foco de luz que se desplaza; la cara tapa el texto del todo */
+    .torch,
+    .cover {
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .torch {
+      left: 20%;
+      top: 20%;
+      width: 60%;
+      height: 60%;
+      transform: scale(5);
+      will-change: transform, opacity;
+      background: radial-gradient(
+        circle calc(var(--ticket-w) * var(--beam)) at 50% 50%,
+        rgba(13, 12, 11, 0.12) 0%,
+        rgba(13, 12, 11, 0.45) 45%,
+        rgba(13, 12, 11, 0.86) 78%,
+        var(--dark) 100%
+      );
+    }
+
+    /* En la cara el foco es pequeño: solo cabe la flor, ninguna letra */
+    .ticket-front .torch { --dark: rgb(13, 12, 11); --beam: 0.0165; }
+    .ticket-back .torch { --dark: rgba(13, 12, 11, 0.95); --beam: 0.05; }
+
+    .cover {
+      inset: 0;
+      background: #0d0c0b;
+    }
+
+    .revealed .torch,
+    .revealed .cover {
+      display: none;
     }
 
     @media (max-width: 640px) {
@@ -290,11 +391,15 @@
         padding: 0;
         transform: translate(-50%, -50%) rotate(90deg);
       }
+
+      .turn-hint {
+        display: block;
+      }
     }
   </style>
 </head>
 <body>
-  <main id="stage" class="stage">
+  <main id="stage" class="stage waiting">
     <div id="shadow-ambient" class="shadow-ambient" aria-hidden="true"></div>
     <div id="shadow-contact" class="shadow-contact" aria-hidden="true"></div>
 
@@ -491,6 +596,8 @@
         <div class="paper-grain"></div>
         <div class="specular-sheen"></div>
         <div class="varnish-band"></div>
+        <div class="torch"></div>
+        <div class="cover"></div>
       </div>
 
       <!-- REVERSO FÍSICO (SIN NINGÚN TEXTO) -->
@@ -524,10 +631,18 @@
         <div class="paper-grain"></div>
         <div class="specular-sheen"></div>
         <div class="varnish-band"></div>
+        <div class="torch"></div>
       </div>
     </div>
 
-    <button id="motion-btn" class="motion-btn" type="button" aria-live="polite" hidden>Activar movimiento</button>
+    <section id="intro" class="intro">
+      <h1 id="intro-title">Hay algo para ti</h1>
+      <p id="intro-note" class="turn-hint">Pon el móvil en horizontal</p>
+      <div class="intro-actions">
+        <button id="open-btn" type="button">Descubrir</button>
+        <button id="skip-btn" class="quiet" type="button" hidden>Seguir sin movimiento</button>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -571,7 +686,7 @@
       // iOS ignora user-scalable=no: sin esto, el doble toque hace zoom
       document.addEventListener('touchend', (e) => {
         // El botón necesita su clic: iOS solo concede el permiso así
-        if (!e.target.closest('#motion-btn')) e.preventDefault();
+        if (!e.target.closest('button')) e.preventDefault();
       }, { passive: false });
       document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
       document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
@@ -667,7 +782,7 @@
 
       function onMotion(ev) {
         const acc = ev.acceleration;
-        if (!acc || state.shakeCooldown > 0) return;
+        if (!acc || show.phase !== 'done' || state.shakeCooldown > 0) return;
         const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
         if (mag > 14.5) {
           state.shakeCooldown = 0.42;
@@ -689,44 +804,113 @@
         }
       }
 
-      if (typeof DeviceOrientationEvent !== 'undefined') {
-        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-          // iPhone y iPad: hay que pedir permiso desde un clic
-          const btn = document.getElementById('motion-btn');
-          btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      // ---------------- APERTURA: PERMISO Y REVELACIÓN ----------------
+      const intro = document.getElementById('intro');
+      const introTitle = document.getElementById('intro-title');
+      const introNote = document.getElementById('intro-note');
+      const openBtn = document.getElementById('open-btn');
+      const skipBtn = document.getElementById('skip-btn');
+      const torchFront = document.querySelector('.ticket-front .torch');
+      const torchBack = document.querySelector('.ticket-back .torch');
+      const cover = document.querySelector('.cover');
+      const edges = document.querySelectorAll('.ticket-edge');
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-          const activate = () => {
-            btn.hidden = true;
-            startMotionListeners();
-            setTimeout(() => {
-              if (state.gyroActive) return;
-              btn.textContent = 'Este navegador no envía el movimiento. Ábrelo en Safari.';
-              btn.hidden = false;
-            }, 2500);
-          };
+      // phase: 'waiting' -> 'opening' -> 'done'
+      const show = { phase: 'waiting', t: 0, y: 0, scale: 1, light: 0, flooded: false };
 
-          btn.addEventListener('click', () => {
-            DeviceOrientationEvent.requestPermission()
-              .then((res) => {
-                if (res === 'granted') activate();
-                else btn.textContent = 'Permiso denegado. Cierra Safari y vuelve a entrar.';
-              })
-              .catch(() => { btn.textContent = 'No se pudo activar. Toca para reintentar.'; });
-          });
+      function open() {
+        if (show.phase !== 'waiting') return;
+        show.phase = 'opening';
+        show.t = calm ? 7.2 : 0;
+        state.flipTarget = calm ? 0 : 540;
+        state.rotY = state.flipTarget;
+        state.gyroInit = false;
+        playIntro(0);
+        intro.classList.add('leaving');
+        stage.classList.remove('waiting');
+        setTimeout(() => { intro.hidden = true; }, 900);
+      }
 
-          // Si ya estaba concedido, se activa solo; si no, se enseña el botón
-          DeviceOrientationEvent.requestPermission()
-            .then((res) => { if (res === 'granted') activate(); else btn.hidden = false; })
-            .catch(() => { btn.hidden = false; });
-        } else {
+      function explain(title, note, button) {
+        introTitle.textContent = title;
+        introNote.textContent = note;
+        introNote.classList.remove('turn-hint');
+        openBtn.textContent = button;
+        skipBtn.hidden = false;
+      }
+
+      openBtn.addEventListener('click', () => {
+        const ask = typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission;
+        if (typeof ask !== 'function') {
           startMotionListeners();
+          open();
+          return;
+        }
+        // iOS solo concede el permiso desde un clic
+        DeviceOrientationEvent.requestPermission()
+          .then((res) => {
+            if (res === 'granted') { startMotionListeners(); open(); }
+            else explain('Falta un permiso', 'Cierra Safari del todo, vuelve a entrar y acepta el acceso al movimiento.', 'Reintentar');
+          })
+          .catch(() => explain('No se ha podido abrir', 'Toca otra vez para pedir el permiso de movimiento.', 'Reintentar'));
+      });
+      skipBtn.addEventListener('click', open);
+
+      const ramp = (t, from, to) => {
+        const k = clamp((t - from) / (to - from), 0, 1);
+        return k * k * (3 - 2 * k);
+      };
+      // Foco en % de la entrada; al inclinar el móvil, la luz también se mueve
+      const aim = (el, px, py, sway) => {
+        const x = clamp(px + state.gyroY * sway, -30, 130);
+        const y = clamp(py + state.gyroX * sway, -30, 130);
+        el.style.transform = `translate3d(${((x - 50) / 100 * ticketW).toFixed(2)}px, ${((y - 50) / 100 * ticketH).toFixed(2)}px, 0) scale(5)`;
+      };
+
+      // Guion en segundos
+      function playIntro(dt) {
+        const t = (show.t += dt);
+
+        // 0,5-3,2: sube desde la oscuridad, boca abajo
+        const rise = ramp(t, 0.5, 3.2);
+        show.y = (1 - rise) * ticketH * 1.6;
+        show.scale = 0.72 + 0.28 * ramp(t, 0.5, 4.6);
+
+        // 1,8-3,6: una luz recorre el dorso hasta la flor
+        aim(torchBack, -25 + 75 * ramp(t, 1.8, 3.6), 78 - 28 * ramp(t, 1.8, 3.6), 0.6);
+
+        // 4,6-7,2: vuelta y media; la cara pasa siempre en negro
+        if (!calm) state.flipTarget = 540 * (1 - ramp(t, 4.6, 7.2));
+
+        // 7,9-9,1: pausa a oscuras y un foco sobre la flor de la esquina
+        cover.style.opacity = t < 7.9 ? 1 : 0;
+        aim(torchFront, -30 + 40.5 * ramp(t, 7.9, 9.1), 5 + 20 * ramp(t, 7.9, 9.1), 0);
+
+        // 9,5-10,8: se enciende todo
+        show.light = ramp(t, 9.5, 10.8);
+        torchFront.style.opacity = (1 - show.light).toFixed(3);
+        edges.forEach((el) => { el.style.opacity = (0.08 + 0.92 * show.light).toFixed(3); });
+        if (t >= 9.5 && !show.flooded) {
+          show.flooded = true;
+          state.flash = 1;
+          if (!calm) state.vz += 260;
+        }
+
+        if (t >= 10.8) {
+          show.phase = 'done';
+          show.y = 0;
+          show.scale = 1;
+          state.flipTarget = 0;
+          stage.classList.add('revealed');
+          document.title = 'La Pantera · Filipenses';
         }
       }
 
       // ---------------- INTERACCIÓN TÁCTIL Y RATÓN ----------------
       stage.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
-        if (state.dragging) return;
+        if (show.phase !== 'done' || state.dragging) return;
         const pt = toScene(e);
         state.dragging = true;
         state.pointerId = e.pointerId;
@@ -807,6 +991,7 @@
       function tick(now) {
         const dt = Math.min((now - lastTime) / 1000, 0.05);
         lastTime = now;
+        if (show.phase === 'opening') playIntro(dt);
         if (state.shakeCooldown > 0) state.shakeCooldown -= dt;
         if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 2.2);
 
@@ -882,11 +1067,15 @@
       }
 
       function render() {
+        const y = state.y + show.y;
+        const scale = state.scale * show.scale;
+        const lit = 0.35 + 0.65 * show.light;
+
         // Transformación GPU
         ticket.style.transform =
-          `translate3d(${state.x.toFixed(2)}px, ${state.y.toFixed(2)}px, ${state.z.toFixed(2)}px) ` +
+          `translate3d(${state.x.toFixed(2)}px, ${y.toFixed(2)}px, ${state.z.toFixed(2)}px) ` +
           `rotateX(${state.rotX.toFixed(2)}deg) rotateY(${state.rotY.toFixed(2)}deg) rotateZ(${state.rotZ.toFixed(2)}deg) ` +
-          `scale3d(${state.scale.toFixed(4)}, ${state.scale.toFixed(4)}, 1)`;
+          `scale3d(${scale.toFixed(4)}, ${scale.toFixed(4)}, 1)`;
 
         // Brillo especular satinado dinámico
         const sx = clamp(50 - ((state.rotY - state.flipTarget) * 1.65) + state.flash * 26, -12, 112);
@@ -899,15 +1088,18 @@
         sheens.forEach((el) => { el.style.transform = sheenT; });
         bands.forEach((el) => { el.style.transform = bandT; el.style.opacity = bandO; });
 
+        // De canto, la sombra se estrecha con la entrada
+        const side = Math.max(0.12, Math.abs(Math.cos(state.rotY * Math.PI / 180)));
+
         // Sombra paralela multi-capa opuesta a la luz virtual
         const shX = state.x - (state.rotY - state.flipTarget) * 0.42 + 6;
-        const shY = state.y + 24 + state.z * 0.6 + state.rotX * 0.48;
-        const shScale = 0.96 + Math.max(0, state.z) * 0.0022;
-        shadowAmbient.style.transform = `translate3d(${shX.toFixed(2)}px, ${shY.toFixed(2)}px, 0) rotateZ(${(state.rotZ * 0.55).toFixed(2)}deg) scale3d(${shScale.toFixed(3)}, ${shScale.toFixed(3)}, 1)`;
-        shadowAmbient.style.opacity = clamp(0.76 - state.z * 0.0035, 0.36, 0.8).toFixed(3);
+        const shY = y + 24 + state.z * 0.6 + state.rotX * 0.48;
+        const shScale = show.scale * (0.96 + Math.max(0, state.z) * 0.0022);
+        shadowAmbient.style.transform = `translate3d(${shX.toFixed(2)}px, ${shY.toFixed(2)}px, 0) rotateZ(${(state.rotZ * 0.55).toFixed(2)}deg) scale3d(${(shScale * side).toFixed(3)}, ${shScale.toFixed(3)}, 1)`;
+        shadowAmbient.style.opacity = (lit * clamp(0.76 - state.z * 0.0035, 0.36, 0.8)).toFixed(3);
 
-        shadowContact.style.transform = `translate3d(${(state.x * 0.98).toFixed(2)}px, ${(state.y + 13 + state.z * 0.28).toFixed(2)}px, 0) rotateZ(${(state.rotZ * 0.65).toFixed(2)}deg) scale3d(${(0.95 + state.z * 0.001).toFixed(3)}, ${(0.95 + state.z * 0.001).toFixed(3)}, 1)`;
-        shadowContact.style.opacity = clamp(0.54 - state.z * 0.0026, 0.2, 0.56).toFixed(3);
+        shadowContact.style.transform = `translate3d(${(state.x * 0.98).toFixed(2)}px, ${(y + 13 + state.z * 0.28).toFixed(2)}px, 0) rotateZ(${(state.rotZ * 0.65).toFixed(2)}deg) scale3d(${(show.scale * side * (0.95 + state.z * 0.001)).toFixed(3)}, ${(show.scale * (0.95 + state.z * 0.001)).toFixed(3)}, 1)`;
+        shadowContact.style.opacity = (lit * clamp(0.54 - state.z * 0.0026, 0.2, 0.56)).toFixed(3);
       }
 
       requestAnimationFrame(tick);
