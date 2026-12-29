@@ -20,7 +20,10 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <script>
     // El regalo solo se abre desde el icono de la pantalla de inicio
-    if (navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
+    // En Apple manda navigator.standalone; en el resto, el modo de pantalla
+    if ('standalone' in navigator
+      ? navigator.standalone === true
+      : matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
       document.documentElement.classList.add('installed');
     }
   </script>
