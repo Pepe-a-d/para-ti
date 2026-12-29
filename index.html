@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#11100f" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>La Pantera · Filipenses</title>
+
+  <style>
+    :root {
+      --bg-inner: #22201d;
+      --bg-outer: #0d0c0b;
+      --ticket-w: min(94vw, calc(82dvh * 16 / 9), 960px);
+      --ticket-h: calc(var(--ticket-w) * 9 / 16);
+      --thickness: 6px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      --font-serif: Georgia, "Times New Roman", Times, serif;
+      --font-script: "Snell Roundhand", "Apple Chancery", "Zapfino", "Brush Script MT", Georgia, serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100svh;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+      background:
+        radial-gradient(ellipse 72% 58% at 50% 42%, rgba(255, 246, 232, 0.055) 0%, rgba(255, 246, 232, 0) 68%),
+        radial-gradient(circle at 50% 48%, var(--bg-inner) 0%, #151412 56%, var(--bg-outer) 100%);
+    }
+
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding:
+        max(env(safe-area-inset-top), 12px)
+        max(env(safe-area-inset-right), 12px)
+        max(env(safe-area-inset-bottom), 12px)
+        max(env(safe-area-inset-left), 12px);
+      perspective: 1800px;
+      -webkit-perspective: 1800px;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .stage.grabbing {
+      cursor: grabbing;
+    }
+
+    /* Sombra paralela multi-capa desacoplada */
+    .shadow-ambient,
+    .shadow-contact {
+      position: absolute;
+      width: var(--ticket-w);
+      height: var(--ticket-h);
+      border-radius: 6px;
+      pointer-events: none;
+      will-change: transform, opacity;
+      transform-origin: center center;
+    }
+
+    .shadow-ambient {
+      background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.42) 52%, rgba(0, 0, 0, 0) 80%);
+      filter: blur(28px);
+      -webkit-filter: blur(28px);
+      opacity: 0.72;
+    }
+
+    .shadow-contact {
+      background: rgba(0, 0, 0, 0.56);
+      filter: blur(11px);
+      -webkit-filter: blur(11px);
+      opacity: 0.52;
+    }
+
+    /* Contenedor 3D animado estrictamente por GPU */
+    .ticket-3d {
+      position: relative;
+      width: var(--ticket-w);
+      height: var(--ticket-h);
+      transform-style: preserve-3d;
+      -webkit-transform-style: preserve-3d;
+      will-change: transform;
+      transform-origin: center center;
+    }
+
+    /* Caras frontal y trasera con muescas reales de troquelado en x=1190/1600 (74.375%) */
+    .ticket-face {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 3px;
+      overflow: hidden;
+      background-color: #f1efe9;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.62),
+        inset 0 0 22px rgba(120, 110, 96, 0.14);
+      -webkit-mask-image:
+        radial-gradient(circle 7.5px at 74.375% 0%, transparent 0 7px, #000 7.6px),
+        radial-gradient(circle 7.5px at 74.375% 100%, transparent 0 7px, #000 7.6px);
+      -webkit-mask-composite: source-in;
+      mask-image:
+        radial-gradient(circle 7.5px at 74.375% 0%, transparent 0 7px, #000 7.6px),
+        radial-gradient(circle 7.5px at 74.375% 100%, transparent 0 7px, #000 7.6px);
+      mask-composite: intersect;
+    }
+
+    .ticket-front {
+      transform: translateZ(calc(var(--thickness) / 2));
+    }
+
+    .ticket-back {
+      transform: rotateY(180deg) translateZ(calc(var(--thickness) / 2));
+      -webkit-mask-image:
+        radial-gradient(circle 7.5px at 25.625% 0%, transparent 0 7px, #000 7.6px),
+        radial-gradient(circle 7.5px at 25.625% 100%, transparent 0 7px, #000 7.6px);
+      mask-image:
+        radial-gradient(circle 7.5px at 25.625% 0%, transparent 0 7px, #000 7.6px),
+        radial-gradient(circle 7.5px at 25.625% 100%, transparent 0 7px, #000 7.6px);
+    }
+
+    /* Cantos físicos de cartulina */
+    .ticket-edge {
+      position: absolute;
+      background: linear-gradient(180deg, #d7d2c8 0%, #eae6de 50%, #c9c3b8 100%);
+      pointer-events: none;
+    }
+
+    .edge-top {
+      width: calc(100% - 2px);
+      height: var(--thickness);
+      left: 1px;
+      top: 0;
+      transform-origin: top center;
+      transform: rotateX(90deg) translateY(calc(var(--thickness) / -2));
+    }
+
+    .edge-bottom {
+      width: calc(100% - 2px);
+      height: var(--thickness);
+      left: 1px;
+      bottom: 0;
+      transform-origin: bottom center;
+      transform: rotateX(-90deg) translateY(calc(var(--thickness) / 2));
+      background: linear-gradient(180deg, #cbc5ba 0%, #e1dcd2 50%, #bab4a8 100%);
+    }
+
+    .edge-left {
+      width: var(--thickness);
+      height: calc(100% - 2px);
+      left: 0;
+      top: 1px;
+      transform-origin: left center;
+      transform: rotateY(-90deg) translateX(calc(var(--thickness) / -2));
+    }
+
+    .edge-right {
+      width: var(--thickness);
+      height: calc(100% - 2px);
+      right: 0;
+      top: 1px;
+      transform-origin: right center;
+      transform: rotateY(90deg) translateX(calc(var(--thickness) / 2));
+    }
+
+    .ticket-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Grano de papel generado una sola vez en canvas offscreen */
+    .paper-grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.24;
+      mix-blend-mode: multiply;
+      background-repeat: repeat;
+      background-size: 180px 180px;
+    }
+
+    /* Brillo especular satinado dinámico */
+    .specular-sheen {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      mix-blend-mode: soft-light;
+      opacity: 0.72;
+      background: radial-gradient(
+        circle at var(--sx, 50%) var(--sy, 38%),
+        rgba(255, 255, 255, 0.92) 0%,
+        rgba(255, 249, 236, 0.38) 26%,
+        rgba(255, 255, 255, 0.06) 52%,
+        rgba(0, 0, 0, 0.24) 100%
+      );
+    }
+
+    /* Banda diagonal sutil de barniz satinado */
+    .varnish-band {
+      position: absolute;
+      inset: -45%;
+      pointer-events: none;
+      mix-blend-mode: overlay;
+      opacity: var(--vo, 0.26);
+      background: linear-gradient(
+        118deg,
+        rgba(255, 255, 255, 0) 37%,
+        rgba(255, 255, 255, 0.88) 49%,
+        rgba(255, 247, 228, 0.42) 53%,
+        rgba(255, 255, 255, 0) 65%
+      );
+      transform: translate3d(var(--vx, 0%), var(--vy, 0%), 0);
+      will-change: transform, opacity;
+    }
+
+    @media (max-width: 640px) {
+      :root {
+        --thickness: 4.5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main id="stage" class="stage">
+    <div id="shadow-ambient" class="shadow-ambient" aria-hidden="true"></div>
+    <div id="shadow-contact" class="shadow-contact" aria-hidden="true"></div>
+
+    <div id="ticket-3d" class="ticket-3d">
+      <div class="ticket-edge edge-top"></div>
+      <div class="ticket-edge edge-bottom"></div>
+      <div class="ticket-edge edge-left"></div>
+      <div class="ticket-edge edge-right"></div>
+
+      <!-- CARA FRONTAL -->
+      <div class="ticket-face ticket-front">
+        <svg class="ticket-svg" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="deboss-front" x="-28%" y="-28%" width="156%" height="156%">
+              <feDropShadow dx="-1.6" dy="-1.6" stdDeviation="1.2" flood-color="#ffffff" flood-opacity="0.98" />
+              <feDropShadow dx="2.0" dy="2.2" stdDeviation="1.6" flood-color="#827a6e" flood-opacity="0.42" />
+            </filter>
+
+            <linearGradient id="ink-satin" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#3c3936" />
+              <stop offset="44%" stop-color="#292724" />
+              <stop offset="72%" stop-color="#45413d" />
+              <stop offset="100%" stop-color="#242220" />
+            </linearGradient>
+
+            <linearGradient id="band-satin" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#f1efe9" stop-opacity="0" />
+              <stop offset="10%" stop-color="#faf8f3" stop-opacity="0.62" />
+              <stop offset="50%" stop-color="#fcfaf6" stop-opacity="0.72" />
+              <stop offset="90%" stop-color="#faf8f3" stop-opacity="0.62" />
+              <stop offset="100%" stop-color="#f1efe9" stop-opacity="0" />
+            </linearGradient>
+
+            <g id="floral-deboss" fill="none" stroke="#efeae2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#deboss-front)">
+              <g id="petal-shape">
+                <path d="M 0,-12 C -9.5,-28 -11,-46 0,-52 C 11,-46 9.5,-28 0,-12 Z" />
+                <path d="M 0,-17 C -4,-28 -4,-40 0,-45 C 4,-40 4,-28 0,-17 Z" stroke-width="1.35" opacity="0.88" />
+              </g>
+              <use href="#petal-shape" transform="rotate(60)" />
+              <use href="#petal-shape" transform="rotate(120)" />
+              <use href="#petal-shape" transform="rotate(180)" />
+              <use href="#petal-shape" transform="rotate(240)" />
+              <use href="#petal-shape" transform="rotate(300)" />
+              <circle cx="0" cy="0" r="10.5" stroke-width="2.1" />
+              <circle cx="0" cy="0" r="3.4" fill="#ece8e1" stroke="#cfc9be" stroke-width="0.9" />
+            </g>
+          </defs>
+
+          <!-- Fondo papel algodón marfil cálido + banda vertical satinada -->
+          <rect x="0" y="0" width="1600" height="900" fill="#f1efe9" />
+          <rect x="270" y="0" width="620" height="900" fill="url(#band-satin)" />
+
+          <!-- CUERPO PRINCIPAL -->
+          <g>
+            <rect x="48" y="48" width="1092" height="804" fill="none" stroke="#a8a298" stroke-width="2.4" />
+            <line x1="48" y1="132" x2="1140" y2="132" stroke="#a8a298" stroke-width="2.1" />
+
+            <text x="594" y="102" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="33" font-weight="400" letter-spacing="8.2">
+              SALA PELÍCANO · A CORUÑA
+            </text>
+
+            <!-- Ornamentos florales en relieve seco -->
+            <use href="#floral-deboss" transform="translate(168, 225) scale(1.04)" />
+            <use href="#floral-deboss" transform="translate(1025, 225) scale(1.04)" />
+
+            <!-- Marca de agua translúcida y florituras -->
+            <g fill="rgba(155,150,142,0.22)" stroke="rgba(155,150,142,0.22)">
+              <g fill="none" stroke-width="2.1" stroke-linecap="round">
+                <path d="M 185,425 C 165,288 355,218 508,274 C 622,316 692,232 818,246 C 950,260 1008,362 956,468" />
+                <path d="M 212,580 C 142,678 302,728 468,692 C 612,660 768,718 924,648 C 1012,608 1034,518 978,456" />
+                <path d="M 258,342 C 312,246 432,226 472,272 C 498,300 442,336 406,312" stroke-width="1.5" />
+                <path d="M 732,668 C 796,712 898,696 926,640 C 942,606 902,584 874,604" stroke-width="1.5" />
+              </g>
+              <text x="612" y="458" text-anchor="middle" stroke="none" transform="rotate(-5.5 612 458)"
+                font-family="'Snell Roundhand', 'Apple Chancery', 'Zapfino', 'Brush Script MT', Georgia, serif"
+                font-size="226">Pantera</text>
+              <text x="580" y="620" text-anchor="middle" stroke="none" transform="rotate(-3.5 580 620)"
+                font-family="'Snell Roundhand', 'Apple Chancery', 'Zapfino', 'Brush Script MT', Georgia, serif"
+                font-size="134">Filipenses</text>
+            </g>
+
+            <!-- Rúbricas envolventes SVG para la L y la r/a -->
+            <g fill="none" stroke="url(#ink-satin)" stroke-width="2.1" stroke-linecap="round" opacity="0.9">
+              <path d="M 205,492 C 138,480 120,404 188,368 C 242,340 318,358 342,394" />
+              <path d="M 188,522 C 218,554 276,558 318,526" stroke-width="1.7" />
+              <path d="M 885,430 C 948,408 1002,438 986,496 C 974,536 930,552 898,534" />
+            </g>
+
+            <!-- Título caligráfico principal -->
+            <text x="594" y="514" text-anchor="middle" fill="url(#ink-satin)"
+              font-family="'Snell Roundhand', 'Apple Chancery', 'Zapfino', 'Brush Script MT', Georgia, serif"
+              font-size="238" letter-spacing="1">
+              La Pantera
+            </text>
+
+            <!-- Subtítulo serif mayúsculas espaciada -->
+            <text x="594" y="588" text-anchor="middle" fill="#474541"
+              font-family="Georgia, 'Times New Roman', Times, serif"
+              font-size="40" font-weight="400" letter-spacing="15">
+              FILIPENSES
+            </text>
+
+            <!-- Floritura fina inferior -->
+            <path d="M 412,626 C 516,620 618,654 752,628 C 794,620 822,606 822,586 C 822,568 800,562 786,574"
+              fill="none" stroke="#33312e" stroke-width="2.0" stroke-linecap="round" opacity="0.88" />
+
+            <!-- Franja inferior dividida en 3 celdas -->
+            <line x1="48" y1="766" x2="1140" y2="766" stroke="#a8a298" stroke-width="2.1" />
+            <line x1="366" y1="766" x2="366" y2="852" stroke="#a8a298" stroke-width="2.1" />
+            <line x1="565" y1="766" x2="565" y2="852" stroke="#a8a298" stroke-width="2.1" />
+
+            <text x="207" y="820" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="29.5" font-weight="400" letter-spacing="4.2">
+              14 DE MARZO
+            </text>
+            <text x="465.5" y="820" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="29.5" font-weight="400" letter-spacing="3.8">
+              21:00 H
+            </text>
+            <text x="852.5" y="820" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="29.5" font-weight="400" letter-spacing="4.8">
+              ENTRADA CONMEMORATIVA
+            </text>
+          </g>
+
+          <!-- LÍNEA DE TROQUELADO Y TIJERAS -->
+          <g>
+            <line x1="1190" y1="0" x2="1190" y2="412" stroke="#a8a298" stroke-width="2.0" stroke-dasharray="10 10" />
+            <line x1="1190" y1="488" x2="1190" y2="900" stroke="#a8a298" stroke-width="2.0" stroke-dasharray="10 10" />
+            <g transform="translate(1190, 450) scale(0.96)" fill="none" stroke="#8f8a81" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="-11" cy="20" r="6.5" />
+              <circle cx="11" cy="20" r="6.5" />
+              <path d="M -7,14 L 11,-20" />
+              <path d="M 7,14 L -11,-20" />
+              <circle cx="0" cy="-1" r="1.5" fill="#8f8a81" />
+            </g>
+          </g>
+
+          <!-- RESGUARDO DERECHO -->
+          <g>
+            <rect x="1238" y="48" width="314" height="804" fill="none" stroke="#a8a298" stroke-width="2.2" />
+            <!-- Marco interior semiabierto -->
+            <path d="M 1252,205 L 1252,62 L 1538,62 L 1538,205" fill="none" stroke="#a8a298" stroke-width="1.6" />
+            <path d="M 1252,670 L 1252,838 L 1538,838 L 1538,670" fill="none" stroke="#a8a298" stroke-width="1.6" />
+
+            <text x="1395" y="160" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="25" font-weight="400" letter-spacing="5">
+              RESGUARDO
+            </text>
+
+            <text x="1395" y="302" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="31" font-weight="600" letter-spacing="3.5">
+              LA PANTERA
+            </text>
+            <text x="1395" y="340" text-anchor="middle" fill="#474541"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="21.5" font-weight="400" letter-spacing="6">
+              FILIPENSES
+            </text>
+
+            <text x="1395" y="440" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="24" font-weight="400" letter-spacing="2.8">
+              14 DE MARZO
+            </text>
+            <text x="1395" y="478" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="24" font-weight="400" letter-spacing="2.8">
+              21:00 H
+            </text>
+
+            <text x="1395" y="576" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="23" font-weight="400" letter-spacing="3">
+              SALA PELÍCANO
+            </text>
+            <text x="1395" y="612" text-anchor="middle" fill="#262523"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="23" font-weight="400" letter-spacing="3">
+              A CORUÑA
+            </text>
+
+            <use href="#floral-deboss" transform="translate(1395, 735) scale(1.06)" />
+          </g>
+        </svg>
+
+        <div class="paper-grain"></div>
+        <div class="specular-sheen"></div>
+        <div class="varnish-band"></div>
+      </div>
+
+      <!-- REVERSO FÍSICO (SIN NINGÚN TEXTO) -->
+      <div class="ticket-face ticket-back">
+        <svg class="ticket-svg" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="deboss-back" x="-30%" y="-30%" width="160%" height="160%">
+              <feDropShadow dx="-2.0" dy="-2.0" stdDeviation="1.6" flood-color="#ffffff" flood-opacity="0.98" />
+              <feDropShadow dx="2.4" dy="2.6" stdDeviation="2.0" flood-color="#827a6e" flood-opacity="0.42" />
+            </filter>
+          </defs>
+
+          <rect x="0" y="0" width="1600" height="900" fill="#f1efe9" />
+          <rect x="710" y="0" width="620" height="900" fill="url(#band-satin)" opacity="0.65" />
+
+          <!-- Marco fino minimalista -->
+          <rect x="48" y="48" width="1504" height="804" fill="none" stroke="#a8a298" stroke-width="2.2" />
+          <rect x="72" y="72" width="1456" height="756" fill="none" stroke="#c8c2b8" stroke-width="1.2" />
+
+          <!-- Línea de troquelado espejo en x=410 -->
+          <line x1="410" y1="0" x2="410" y2="900" stroke="#a8a298" stroke-width="1.8" stroke-dasharray="10 10" opacity="0.7" />
+
+          <!-- Ornamento floral en relieve seco centrado -->
+          <g transform="translate(800, 450) scale(2.35)" fill="none" stroke="#efeae2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" filter="url(#deboss-back)">
+            <circle cx="0" cy="0" r="68" stroke-width="1.2" />
+            <circle cx="0" cy="0" r="57" stroke-width="0.9" stroke-dasharray="3 5" />
+            <use href="#floral-deboss" transform="scale(0.86)" />
+          </g>
+        </svg>
+
+        <div class="paper-grain"></div>
+        <div class="specular-sheen"></div>
+        <div class="varnish-band"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const stage = document.getElementById('stage');
+      const ticket = document.getElementById('ticket-3d');
+      const shadowAmbient = document.getElementById('shadow-ambient');
+      const shadowContact = document.getElementById('shadow-contact');
+      const grainLayers = document.querySelectorAll('.paper-grain');
+      const rootStyle = document.documentElement.style;
+
+      // Generar textura sutil de grano de papel una sola vez en canvas offscreen
+      try {
+        const gCanvas = document.createElement('canvas');
+        gCanvas.width = 180;
+        gCanvas.height = 180;
+        const gCtx = gCanvas.getContext('2d');
+        const img = gCtx.createImageData(180, 180);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const v = 225 + (Math.random() - 0.5) * 44;
+          d[i] = v;
+          d[i + 1] = v - 2;
+          d[i + 2] = v - 6;
+          d[i + 3] = 255;
+        }
+        gCtx.putImageData(img, 0, 0);
+        const url = `url(${gCanvas.toDataURL('image/png')})`;
+        grainLayers.forEach((el) => { el.style.backgroundImage = url; });
+      } catch (_) {}
+
+      // Prevenir scroll, zoom por pellizco y rebote nativo en iOS Safari
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const rubber = (val, limit) => {
+        const sign = val < 0 ? -1 : 1;
+        const abs = Math.abs(val);
+        if (abs <= limit) return val;
+        return sign * (limit + (abs - limit) * 0.28 / (1 + (abs - limit) / 260));
+      };
+
+      const state = {
+        x: 0, y: 0, vx: 0, vy: 0,
+        rotX: 0, rotY: 0, rotZ: 0,
+        vRotX: 0, vRotY: 0, vRotZ: 0,
+        scale: 1, vScale: 0,
+        z: 0, vz: 0,
+        flipTarget: 0,
+        dragging: false,
+        pointerId: null,
+        startX: 0, startY: 0,
+        lastX: 0, lastY: 0,
+        lastMoveTime: 0,
+        movedDist: 0,
+        lastTapTime: 0,
+        hoverX: 0, hoverY: 0,
+        flash: 0,
+        // Giroscopio calibrado
+        gyroActive: false,
+        gyroInit: false,
+        baseBeta: 0, baseGamma: 0,
+        rawBeta: 0, rawGamma: 0,
+        gyroX: 0, gyroY: 0,
+        shakeCooldown: 0
+      };
+
+      // ---------------- GIROSCOPIO AUTOMÁTICO (SIN BOTONES NI TEXTO) ----------------
+      function getScreenAngle() {
+        if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+          return window.screen.orientation.angle;
+        }
+        return typeof window.orientation === 'number' ? window.orientation : 0;
+      }
+
+      function onOrientation(ev) {
+        if (ev.beta == null || ev.gamma == null) return;
+        let b = ev.beta;
+        let g = ev.gamma;
+        const angle = getScreenAngle();
+        if (angle === 90) { const t = b; b = -g; g = t; }
+        else if (angle === -90 || angle === 270) { const t = b; b = g; g = -t; }
+        else if (angle === 180) { b = -b; g = -g; }
+
+        if (!state.gyroInit) {
+          state.baseBeta = b;
+          state.baseGamma = g;
+          state.gyroInit = true;
+        } else {
+          // Recentrado muy gradual hacia la postura cómoda de la mano
+          state.baseBeta += (b - state.baseBeta) * 0.008;
+          state.baseGamma += (g - state.baseGamma) * 0.008;
+        }
+
+        state.rawBeta = b - state.baseBeta;
+        state.rawGamma = g - state.baseGamma;
+        state.gyroActive = true;
+      }
+
+      function onMotion(ev) {
+        const acc = ev.acceleration;
+        if (!acc || state.shakeCooldown > 0) return;
+        const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+        if (mag > 14.5) {
+          state.shakeCooldown = 0.42;
+          state.vx += clamp((acc.x || 0) * 62, -900, 900);
+          state.vy += clamp(-(acc.y || 0) * 52, -750, 750);
+          state.vRotZ += clamp((acc.x || 0) * 12, -160, 160);
+          state.vz += 180;
+        }
+      }
+
+      let motionStarted = false;
+      function startMotionListeners() {
+        if (motionStarted) return;
+        motionStarted = true;
+        window.addEventListener('deviceorientation', onOrientation, { passive: true });
+        if (typeof DeviceMotionEvent !== 'undefined') {
+          window.addEventListener('devicemotion', onMotion, { passive: true });
+        }
+      }
+
+      if (typeof DeviceOrientationEvent !== 'undefined') {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+          // iOS 13+ Safari: solicitud silenciosa en el primer gesto válido del usuario
+          let requested = false;
+          const cleanupPermission = () => {
+            document.removeEventListener('touchend', requestGyro, true);
+            document.removeEventListener('pointerup', requestGyro, true);
+            document.removeEventListener('click', requestGyro, true);
+          };
+          const requestGyro = () => {
+            if (requested) return;
+            requested = true;
+            cleanupPermission();
+            DeviceOrientationEvent.requestPermission()
+              .then((res) => { if (res === 'granted') startMotionListeners(); })
+              .catch(() => {});
+          };
+          document.addEventListener('touchend', requestGyro, true);
+          document.addEventListener('pointerup', requestGyro, true);
+          document.addEventListener('click', requestGyro, true);
+        } else {
+          startMotionListeners();
+        }
+      }
+
+      // ---------------- INTERACCIÓN TÁCTIL Y RATÓN ----------------
+      stage.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        state.dragging = true;
+        state.pointerId = e.pointerId;
+        state.startX = e.clientX;
+        state.startY = e.clientY;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        state.lastMoveTime = performance.now();
+        state.movedDist = 0;
+        stage.classList.add('grabbing');
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        state.vz += 140;
+      });
+
+      stage.addEventListener('pointermove', (e) => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        state.hoverX = (e.clientX / w - 0.5) * 2;
+        state.hoverY = (e.clientY / h - 0.5) * 2;
+
+        if (!state.dragging || e.pointerId !== state.pointerId) return;
+
+        const now = performance.now();
+        const dt = Math.max((now - state.lastMoveTime) / 1000, 0.008);
+        const dx = e.clientX - state.lastX;
+        const dy = e.clientY - state.lastY;
+        state.movedDist += Math.hypot(dx, dy);
+
+        const limitX = Math.max(85, w * 0.24);
+        const limitY = Math.max(95, h * 0.26);
+        const rawX = e.clientX - state.startX;
+        const rawY = e.clientY - state.startY;
+        state.x = rubber(rawX, limitX);
+        state.y = rubber(rawY, limitY);
+
+        state.vx = state.vx * 0.4 + clamp(dx / dt, -2200, 2200) * 0.6;
+        state.vy = state.vy * 0.4 + clamp(dy / dt, -2200, 2200) * 0.6;
+
+        state.vRotZ += clamp((dx / dt) * 0.015, -45, 45);
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        state.lastMoveTime = now;
+      });
+
+      function endDrag(e) {
+        if (!state.dragging || (e && e.pointerId !== state.pointerId)) return;
+        state.dragging = false;
+        state.pointerId = null;
+        stage.classList.remove('grabbing');
+
+        // Toque rápido o doble toque
+        if (state.movedDist < 12) {
+          const now = performance.now();
+          if (now - state.lastTapTime < 280) {
+            state.flipTarget = state.flipTarget === 0 ? 180 : 0;
+            state.vz += 320;
+            state.vRotZ += 72;
+            state.lastTapTime = 0;
+          } else {
+            state.lastTapTime = now;
+            // Pulsación física con rebote y barrido de brillo
+            state.vScale -= 2.1;
+            state.vz -= 160;
+            state.flash = 1.0;
+          }
+        }
+      }
+
+      stage.addEventListener('pointerup', endDrag);
+      stage.addEventListener('pointercancel', endDrag);
+
+      // ---------------- BUCLE DE FÍSICA 60/120FPS ----------------
+      let lastTime = performance.now();
+
+      function tick(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        if (state.shakeCooldown > 0) state.shakeCooldown -= dt;
+        if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 2.2);
+
+        // Giroscopio suavizado con tanh (±22° max, paralaje ±18px)
+        const targetGyroX = state.gyroActive ? Math.tanh(state.rawBeta / 24) * 22 : 0;
+        const targetGyroY = state.gyroActive ? Math.tanh(state.rawGamma / 24) * 22 : 0;
+        state.gyroX += (targetGyroX - state.gyroX) * Math.min(1, dt * 10);
+        state.gyroY += (targetGyroY - state.gyroY) * Math.min(1, dt * 10);
+
+        const paraX = (state.gyroY / 22) * 18;
+        const paraY = (state.gyroX / 22) * 18;
+
+        // Respiración orgánica muy sutil cuando no hay señal fuerte
+        const idleStrength = state.dragging ? 0 : (state.gyroActive ? 0.35 : 1);
+        const idleY = Math.sin(now * 0.00125) * 4.2 * idleStrength;
+        const idleRotX = Math.sin(now * 0.00095) * 1.9 * idleStrength;
+        const idleRotY = Math.cos(now * 0.00078) * 2.4 * idleStrength;
+        const idleRotZ = Math.sin(now * 0.0006) * 0.55 * idleStrength;
+
+        // Vuelta elástica de posición (rigidez 175, amortiguación 13)
+        if (!state.dragging) {
+          const kPos = 175;
+          const dPos = 13;
+          const goalX = paraX;
+          const goalY = paraY + idleY;
+          state.vx += ((goalX - state.x) * kPos - state.vx * dPos) * dt;
+          state.vy += ((goalY - state.y) * kPos - state.vy * dPos) * dt;
+          state.x += state.vx * dt;
+          state.y += state.vy * dt;
+        }
+
+        // Vuelta elástica de rotación (rigidez 145, amortiguación 11.5)
+        const hoverRotX = state.gyroActive ? -state.gyroX : -state.hoverY * 6.5;
+        const hoverRotY = state.gyroActive ? state.gyroY : state.hoverX * 8.5;
+        const goalRotX = idleRotX + hoverRotX + clamp(-state.y * 0.085 - state.vy * 0.012, -26, 26);
+        const goalRotY = state.flipTarget + idleRotY + hoverRotY + clamp(state.x * 0.095 + state.vx * 0.012, -28, 28);
+        const goalRotZ = idleRotZ + clamp(state.vx * 0.009, -12, 12);
+
+        const kRot = 145;
+        const dRot = 11.5;
+        state.vRotX += ((goalRotX - state.rotX) * kRot - state.vRotX * dRot) * dt;
+        state.vRotY += ((goalRotY - state.rotY) * kRot - state.vRotY * dRot) * dt;
+        state.vRotZ += ((goalRotZ - state.rotZ) * kRot - state.vRotZ * dRot) * dt;
+        state.rotX += state.vRotX * dt;
+        state.rotY += state.vRotY * dt;
+        state.rotZ += state.vRotZ * dt;
+
+        // Elevación y escala elástica
+        const goalScale = state.dragging ? 1.045 : 1.0;
+        state.vScale += ((goalScale - state.scale) * 210 - state.vScale * 14.5) * dt;
+        state.scale += state.vScale * dt;
+
+        const goalZ = state.dragging ? 34 : 0;
+        state.vz += ((goalZ - state.z) * 160 - state.vz * 13) * dt;
+        state.z += state.vz * dt;
+
+        // Transformación GPU
+        ticket.style.transform =
+          `translate3d(${state.x.toFixed(2)}px, ${state.y.toFixed(2)}px, ${state.z.toFixed(2)}px) ` +
+          `rotateX(${state.rotX.toFixed(2)}deg) rotateY(${state.rotY.toFixed(2)}deg) rotateZ(${state.rotZ.toFixed(2)}deg) ` +
+          `scale3d(${state.scale.toFixed(4)}, ${state.scale.toFixed(4)}, 1)`;
+
+        // Brillo especular satinado dinámico
+        const sx = clamp(50 - ((state.rotY - state.flipTarget) * 1.65) + state.flash * 26, -12, 112);
+        const sy = clamp(40 + state.rotX * 1.75 - state.flash * 14, -12, 112);
+        rootStyle.setProperty('--sx', `${sx.toFixed(1)}%`);
+        rootStyle.setProperty('--sy', `${sy.toFixed(1)}%`);
+        rootStyle.setProperty('--vx', `${clamp((state.rotY - state.flipTarget) * 0.85 + state.flash * 30, -40, 40).toFixed(1)}%`);
+        rootStyle.setProperty('--vy', `${clamp(state.rotX * 0.65, -28, 28).toFixed(1)}%`);
+        rootStyle.setProperty('--vo', (0.24 + state.flash * 0.32).toFixed(3));
+
+        // Sombra paralela multi-capa opuesta a la luz virtual
+        const shX = state.x - (state.rotY - state.flipTarget) * 0.42 + 6;
+        const shY = state.y + 24 + state.z * 0.6 + state.rotX * 0.48;
+        const shScale = 0.96 + Math.max(0, state.z) * 0.0022;
+        shadowAmbient.style.transform = `translate3d(${shX.toFixed(1)}px, ${shY.toFixed(1)}px, 0) rotateZ(${(state.rotZ * 0.55).toFixed(2)}deg) scale3d(${shScale.toFixed(3)}, ${shScale.toFixed(3)}, 1)`;
+        shadowAmbient.style.opacity = clamp(0.76 - state.z * 0.0035, 0.36, 0.8).toFixed(3);
+
+        shadowContact.style.transform = `translate3d(${(state.x * 0.98).toFixed(1)}px, ${(state.y + 13 + state.z * 0.28).toFixed(1)}px, 0) rotateZ(${(state.rotZ * 0.65).toFixed(2)}deg) scale3d(${(0.95 + state.z * 0.001).toFixed(3)}, ${(0.95 + state.z * 0.001).toFixed(3)}, 1)`;
+        shadowContact.style.opacity = clamp(0.54 - state.z * 0.0026, 0.2, 0.56).toFixed(3);
+
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
