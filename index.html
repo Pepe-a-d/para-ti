@@ -242,6 +242,33 @@
       );
     }
 
+    /* Permiso de movimiento (solo iPhone y iPad) */
+    .motion-btn {
+      position: absolute;
+      left: 50%;
+      bottom: 8px;
+      z-index: 5;
+      transform: translateX(-50%);
+      min-height: 44px;
+      width: max-content;
+      max-width: 92%;
+      padding: 10px 22px;
+      border: 1px solid #8f8a81;
+      border-radius: 22px;
+      background: #1b1917;
+      color: #f1efe9;
+      font: 500 15px/1.3 var(--font-sans);
+      cursor: pointer;
+    }
+
+    .motion-btn[hidden] {
+      display: none;
+    }
+
+    .motion-btn:active {
+      background: #35312d;
+    }
+
     @media (max-width: 640px) {
       :root {
         --thickness: 4.5px;
@@ -499,6 +526,8 @@
         <div class="varnish-band"></div>
       </div>
     </div>
+
+    <button id="motion-btn" class="motion-btn" type="button" aria-live="polite" hidden>Activar movimiento</button>
   </main>
 
   <script>
@@ -540,7 +569,10 @@
       // Prevenir scroll, zoom por pellizco y rebote nativo en iOS Safari
       document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
       // iOS ignora user-scalable=no: sin esto, el doble toque hace zoom
-      document.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('touchend', (e) => {
+        // El botón necesita su clic: iOS solo concede el permiso así
+        if (!e.target.closest('#motion-btn')) e.preventDefault();
+      }, { passive: false });
       document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
       document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
       document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
@@ -659,22 +691,33 @@
 
       if (typeof DeviceOrientationEvent !== 'undefined') {
         if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-          // iOS 13+ Safari: solicitud silenciosa en el primer gesto válido del usuario
-          let requested = false;
-          const cleanupPermission = () => {
-            document.removeEventListener('touchend', requestGyro, true);
-            document.removeEventListener('click', requestGyro, true);
+          // iPhone y iPad: hay que pedir permiso desde un clic
+          const btn = document.getElementById('motion-btn');
+          btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+          const activate = () => {
+            btn.hidden = true;
+            startMotionListeners();
+            setTimeout(() => {
+              if (state.gyroActive) return;
+              btn.textContent = 'Este navegador no envía el movimiento. Ábrelo en Safari.';
+              btn.hidden = false;
+            }, 2500);
           };
-          const requestGyro = () => {
-            if (requested) return;
-            requested = true;
-            cleanupPermission();
+
+          btn.addEventListener('click', () => {
             DeviceOrientationEvent.requestPermission()
-              .then((res) => { if (res === 'granted') startMotionListeners(); })
-              .catch(() => {});
-          };
-          document.addEventListener('touchend', requestGyro, true);
-          document.addEventListener('click', requestGyro, true);
+              .then((res) => {
+                if (res === 'granted') activate();
+                else btn.textContent = 'Permiso denegado. Cierra Safari y vuelve a entrar.';
+              })
+              .catch(() => { btn.textContent = 'No se pudo activar. Toca para reintentar.'; });
+          });
+
+          // Si ya estaba concedido, se activa solo; si no, se enseña el botón
+          DeviceOrientationEvent.requestPermission()
+            .then((res) => { if (res === 'granted') activate(); else btn.hidden = false; })
+            .catch(() => { btn.hidden = false; });
         } else {
           startMotionListeners();
         }
