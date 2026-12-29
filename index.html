@@ -24,6 +24,7 @@
 
     * {
       box-sizing: border-box;
+      touch-action: none;
       -webkit-tap-highlight-color: transparent;
       -webkit-touch-callout: none;
       -webkit-user-select: none;
@@ -244,6 +245,23 @@
     @media (max-width: 640px) {
       :root {
         --thickness: 4.5px;
+      }
+    }
+
+    /* Móvil en vertical: todo se gira 90° para que la entrada sea siempre horizontal */
+    @media (orientation: portrait) and (pointer: coarse) {
+      :root {
+        --ticket-w: min(94dvh, calc(82vw * 16 / 9), 960px);
+      }
+
+      .stage {
+        inset: auto;
+        left: 50%;
+        top: 50%;
+        width: 100dvh;
+        height: 100vw;
+        padding: 0;
+        transform: translate(-50%, -50%) rotate(90deg);
       }
     }
   </style>
@@ -521,9 +539,19 @@
 
       // Prevenir scroll, zoom por pellizco y rebote nativo en iOS Safari
       document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+      // iOS ignora user-scalable=no: sin esto, el doble toque hace zoom
+      document.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
       document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
       document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
       document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+
+      // ¿Está la escena girada 90°? (móvil en vertical)
+      const turned = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+      // Coordenadas del dedo vistas desde la entrada
+      const toScene = (e) => turned.matches
+        ? { x: e.clientY, y: window.innerWidth - e.clientX, w: window.innerHeight, h: window.innerWidth }
+        : { x: e.clientX, y: e.clientY, w: window.innerWidth, h: window.innerHeight };
 
       const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
       const rubber = (val, limit) => {
@@ -560,33 +588,47 @@
       };
 
       // ---------------- GIROSCOPIO AUTOMÁTICO (SIN BOTONES NI TEXTO) ----------------
-      function getScreenAngle() {
-        if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
-          return window.screen.orientation.angle;
-        }
-        return typeof window.orientation === 'number' ? window.orientation : 0;
+      function getSceneAngle() {
+        const o = window.screen && window.screen.orientation;
+        const a = o && typeof o.angle === 'number' ? o.angle
+          : (typeof window.orientation === 'number' ? window.orientation : 0);
+        return (a + (turned.matches ? 90 : 0) + 360) % 360;
       }
+
+      // Pasa un vector de los ejes del móvil a los ejes de la escena
+      function deviceToScene(x, y) {
+        const angle = getSceneAngle();
+        if (angle === 90) return [-y, x];
+        if (angle === 180) return [-x, -y];
+        if (angle === 270) return [y, -x];
+        return [x, y];
+      }
+
+      const resetGyro = () => { state.gyroInit = false; };
+      turned.addEventListener('change', resetGyro);
+      window.addEventListener('orientationchange', resetGyro);
 
       function onOrientation(ev) {
         if (ev.beta == null || ev.gamma == null) return;
-        let b = ev.beta;
-        let g = ev.gamma;
-        const angle = getScreenAngle();
-        if (angle === 90) { const t = b; b = -g; g = t; }
-        else if (angle === -90 || angle === 270) { const t = b; b = g; g = -t; }
-        else if (angle === 180) { b = -b; g = -g; }
+        // Inclinación a partir de la vertical: no da saltos con el móvil apaisado
+        const rad = Math.PI / 180;
+        const cb = Math.cos(ev.beta * rad);
+        const [ux, uy] = deviceToScene(-cb * Math.sin(ev.gamma * rad), Math.sin(ev.beta * rad));
+        const uz = cb * Math.cos(ev.gamma * rad);
+        const b = Math.atan2(uy, uz) / rad;
+        const g = Math.asin(clamp(-ux, -1, 1)) / rad;
 
         if (!state.gyroInit) {
           state.baseBeta = b;
           state.baseGamma = g;
           state.gyroInit = true;
-        } else {
-          // Recentrado muy gradual hacia la postura cómoda de la mano
-          state.baseBeta += (b - state.baseBeta) * 0.008;
-          state.baseGamma += (g - state.baseGamma) * 0.008;
         }
+        const wrap = (v) => ((v + 540) % 360) - 180;
+        // Recentrado muy gradual hacia la postura cómoda de la mano
+        state.baseBeta = wrap(state.baseBeta + wrap(b - state.baseBeta) * 0.008);
+        state.baseGamma += (g - state.baseGamma) * 0.008;
 
-        state.rawBeta = b - state.baseBeta;
+        state.rawBeta = wrap(b - state.baseBeta);
         state.rawGamma = g - state.baseGamma;
         state.gyroActive = true;
       }
@@ -597,9 +639,10 @@
         const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
         if (mag > 14.5) {
           state.shakeCooldown = 0.42;
-          state.vx += clamp((acc.x || 0) * 62, -900, 900);
-          state.vy += clamp(-(acc.y || 0) * 52, -750, 750);
-          state.vRotZ += clamp((acc.x || 0) * 12, -160, 160);
+          const [ax, ay] = deviceToScene(acc.x || 0, acc.y || 0);
+          state.vx += clamp(ax * 62, -900, 900);
+          state.vy += clamp(-ay * 52, -750, 750);
+          state.vRotZ += clamp(ax * 12, -160, 160);
           state.vz += 180;
         }
       }
@@ -620,7 +663,6 @@
           let requested = false;
           const cleanupPermission = () => {
             document.removeEventListener('touchend', requestGyro, true);
-            document.removeEventListener('pointerup', requestGyro, true);
             document.removeEventListener('click', requestGyro, true);
           };
           const requestGyro = () => {
@@ -632,7 +674,6 @@
               .catch(() => {});
           };
           document.addEventListener('touchend', requestGyro, true);
-          document.addEventListener('pointerup', requestGyro, true);
           document.addEventListener('click', requestGyro, true);
         } else {
           startMotionListeners();
@@ -642,12 +683,14 @@
       // ---------------- INTERACCIÓN TÁCTIL Y RATÓN ----------------
       stage.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (state.dragging) return;
+        const pt = toScene(e);
         state.dragging = true;
         state.pointerId = e.pointerId;
-        state.startX = e.clientX;
-        state.startY = e.clientY;
-        state.lastX = e.clientX;
-        state.lastY = e.clientY;
+        state.startX = pt.x;
+        state.startY = pt.y;
+        state.lastX = pt.x;
+        state.lastY = pt.y;
         state.lastMoveTime = performance.now();
         state.movedDist = 0;
         // Agarrar desde donde esté, sin saltos
@@ -659,23 +702,23 @@
       });
 
       stage.addEventListener('pointermove', (e) => {
-        const w = window.innerWidth;
-        const h = window.innerHeight;
-        state.hoverX = (e.clientX / w - 0.5) * 2;
-        state.hoverY = (e.clientY / h - 0.5) * 2;
+        const pt = toScene(e);
+        const { w, h } = pt;
+        state.hoverX = (pt.x / w - 0.5) * 2;
+        state.hoverY = (pt.y / h - 0.5) * 2;
 
         if (!state.dragging || e.pointerId !== state.pointerId) return;
 
         const now = performance.now();
         const dt = Math.max((now - state.lastMoveTime) / 1000, 0.008);
-        const dx = e.clientX - state.lastX;
-        const dy = e.clientY - state.lastY;
+        const dx = pt.x - state.lastX;
+        const dy = pt.y - state.lastY;
         state.movedDist += Math.hypot(dx, dy);
 
         const limitX = Math.max(85, w * 0.24);
         const limitY = Math.max(95, h * 0.26);
-        const rawX = state.grabX + e.clientX - state.startX;
-        const rawY = state.grabY + e.clientY - state.startY;
+        const rawX = state.grabX + pt.x - state.startX;
+        const rawY = state.grabY + pt.y - state.startY;
         state.x = rubber(rawX, limitX);
         state.y = rubber(rawY, limitY);
 
@@ -683,8 +726,8 @@
         state.vy = state.vy * 0.4 + clamp(dy / dt, -2200, 2200) * 0.6;
 
         state.vRotZ += clamp((dx / dt) * 0.015, -45, 45);
-        state.lastX = e.clientX;
-        state.lastY = e.clientY;
+        state.lastX = pt.x;
+        state.lastY = pt.y;
         state.lastMoveTime = now;
       });
 
