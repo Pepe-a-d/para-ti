@@ -9,6 +9,21 @@
   <meta name="theme-color" content="#0d0c0b" />
   <meta name="format-detection" content="telephone=no" />
   <title>Para ti</title>
+  <meta name="apple-mobile-web-app-title" content="Para ti" />
+  <meta name="application-name" content="Para ti" />
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="Para ti" />
+  <meta property="og:description" content="Tienes un regalo" />
+  <meta property="og:image" content="https://pepe-a-d.github.io/para-ti/icon-512.png" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <script>
+    // El regalo solo se abre desde el icono de la pantalla de inicio
+    if (navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
+      document.documentElement.classList.add('installed');
+    }
+  </script>
 
   <style>
     :root {
@@ -242,17 +257,102 @@
       );
     }
 
-    /* ---------- Apertura del regalo ---------- */
-    .waiting .ticket-3d,
-    .waiting .shadow-ambient,
-    .waiting .shadow-contact {
-      visibility: hidden;
+    /* ---------- Instrucciones para la pantalla de inicio ---------- */
+    html:not(.installed) .stage,
+    .installed .gate {
+      display: none;
     }
 
+    .gate {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      overflow-y: auto;
+      padding:
+        max(env(safe-area-inset-top), 24px)
+        max(env(safe-area-inset-right), 24px)
+        max(env(safe-area-inset-bottom), 24px)
+        max(env(safe-area-inset-left), 24px);
+      background: #0d0c0b;
+      color: #f1efe9;
+      font: 400 17px/1.4 var(--font-sans);
+    }
+
+    .gate,
+    .gate * {
+      touch-action: pan-y;
+    }
+
+    .gate-inner {
+      width: 100%;
+      max-width: 340px;
+      margin: auto;
+    }
+
+    .gate img {
+      display: block;
+      width: 84px;
+      height: 84px;
+      border-radius: 19px;
+    }
+
+    .gate h1 {
+      margin: 24px 0 8px;
+      font: 400 36px/1.15 var(--font-serif);
+    }
+
+    .gate p {
+      margin: 0;
+      color: #b9b3a8;
+    }
+
+    .gate ol {
+      margin: 28px 0 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: paso;
+    }
+
+    .gate li {
+      display: flex;
+      gap: 14px;
+      padding: 14px 0;
+      border-top: 1px solid #2e2b27;
+      counter-increment: paso;
+    }
+
+    .gate li::before {
+      content: counter(paso);
+      flex: none;
+      width: 1ch;
+      color: #b9b3a8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gate small {
+      display: block;
+      font-size: 15px;
+      color: #b9b3a8;
+    }
+
+    .gate svg {
+      width: 20px;
+      height: 20px;
+      margin-left: 4px;
+      vertical-align: -3px;
+    }
+
+    .gate [hidden] {
+      display: none;
+    }
+
+    /* ---------- Apertura del regalo ---------- */
     .intro {
       position: absolute;
       inset: 0;
       z-index: 5;
+      /* Opaca: detrás, la entrada ya se está pintando para que no haya parón al abrir */
+      background: radial-gradient(ellipse 75% 50% at 50% 50%, var(--bg-inner) 0%, #151412 56%, #0d0c0b 100%) #0d0c0b;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -399,6 +499,26 @@
   </style>
 </head>
 <body>
+  <section class="gate">
+    <div class="gate-inner">
+      <img src="icon-192.png" alt="" width="84" height="84" />
+      <h1>Tienes un regalo</h1>
+      <p id="gate-note">Se abre desde tu pantalla de inicio.</p>
+      <ol id="gate-ios" hidden>
+        <li><span>Toca Compartir
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.5 12 3l4 3.5M8 10H6v11h12V10h-2" /></svg>
+          <small>Si no lo ves, está en el menú de los tres puntos.</small></span></li>
+        <li><span>Elige «Añadir a pantalla de inicio»
+          <small>Si sale «Abrir como app web», déjalo activado.</small></span></li>
+        <li><span>Abre el icono del regalo</span></li>
+      </ol>
+      <ol id="gate-android" hidden>
+        <li><span>Abre el menú de los tres puntos</span></li>
+        <li><span>Elige «Añadir a pantalla de inicio»</span></li>
+        <li><span>Abre el icono del regalo</span></li>
+      </ol>
+    </div>
+  </section>
   <main id="stage" class="stage waiting">
     <div id="shadow-ambient" class="shadow-ambient" aria-hidden="true"></div>
     <div id="shadow-contact" class="shadow-contact" aria-hidden="true"></div>
@@ -646,7 +766,18 @@
   </main>
 
   <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
     (() => {
+      if (!document.documentElement.classList.contains('installed')) {
+        const ua = navigator.userAgent;
+        const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+        if (ios) document.getElementById('gate-ios').hidden = false;
+        else if (/Android/.test(ua)) document.getElementById('gate-android').hidden = false;
+        else document.getElementById('gate-note').textContent = 'Abre este enlace en tu móvil para descubrirlo.';
+        return;
+      }
+
       const stage = document.getElementById('stage');
       const ticket = document.getElementById('ticket-3d');
       const shadowAmbient = document.getElementById('shadow-ambient');
@@ -754,6 +885,8 @@
       const resetGyro = () => { state.gyroInit = false; };
       turned.addEventListener('change', resetGyro);
       window.addEventListener('orientationchange', resetGyro);
+      // Al volver a la app, la postura de la mano puede ser otra
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) resetGyro(); });
 
       function onOrientation(ev) {
         if (ev.beta == null || ev.gamma == null) return;
@@ -851,7 +984,7 @@
         DeviceOrientationEvent.requestPermission()
           .then((res) => {
             if (res === 'granted') { startMotionListeners(); open(); }
-            else explain('Falta un permiso', 'Cierra Safari del todo, vuelve a entrar y acepta el acceso al movimiento.', 'Reintentar');
+            else explain('Falta un permiso', 'Cierra esta ventana del todo, vuelve a abrir el regalo y acepta el acceso al movimiento.', 'Reintentar');
           })
           .catch(() => explain('No se ha podido abrir', 'Toca otra vez para pedir el permiso de movimiento.', 'Reintentar'));
       });
@@ -903,7 +1036,6 @@
           show.scale = 1;
           state.flipTarget = 0;
           stage.classList.add('revealed');
-          document.title = 'La Pantera · Filipenses';
         }
       }
 
